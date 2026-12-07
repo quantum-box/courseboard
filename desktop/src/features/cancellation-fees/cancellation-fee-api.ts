@@ -27,6 +27,16 @@ export type CreateCancellationFeeRequest = {
   paymentLinkProvider?: 'stripe' | 'square'
   sendEmail?: boolean
   sendSms?: boolean
+  /** SMS template body Field fills in; read as a template with `shortSmsLink`. */
+  smsMessage?: string
+  notificationTemplate?: CancellationFeeNotificationTemplate
+}
+
+export type CancellationFeeNotificationTemplate = {
+  email?: { subject: string; body: string }
+  /** What `{reservation}` reads in the email. */
+  reservation?: string
+  shortSmsLink?: boolean
 }
 
 export type SendCancellationFeeRequest = {

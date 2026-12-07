@@ -446,6 +446,18 @@ pub const FIELD_PROXY_RULES: &[(&str, &str, FeatureRoute)] = &[
         "/v1/cancellation-fees/*",
         Feature("courseboard.cancellation_fee"),
     ),
+    // The facility logo on the cancellation-fee payment page lives on the
+    // storefront profile; only the logo screen reads and saves it.
+    (
+        "GET",
+        "/v1/field/storefront-profile",
+        Feature("courseboard.cancellation_fee"),
+    ),
+    (
+        "PUT",
+        "/v1/field/storefront-profile",
+        Feature("courseboard.cancellation_fee"),
+    ),
     // The generic invoice API, narrowed to the two shapes CourseBoard uses:
     // listing cancellation-fee invoices (`?reason=cancellation_fee`) for the
     // cancelled-booking list, and issuing one whose every source is a

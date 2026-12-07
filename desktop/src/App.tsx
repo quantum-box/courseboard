@@ -15,6 +15,10 @@ import {
   CancellationFeesPage,
   NewCancellationFeePage,
 } from './features/cancellation-fees/CancellationFeesPage'
+import {
+  PAYMENT_PAGE_LOGO_ROUTE,
+  PaymentPageLogoPage,
+} from './features/cancellation-fees/PaymentPageLogoPage'
 import { CommonImportsPage } from './features/golf/common-imports/CommonImportsPage'
 import { ReservationDocumentPage } from './features/golf/common-imports/ReservationDocumentPage'
 import { StartLedgerImportPage } from './features/golf/start-ledger-import/StartLedgerImportPage'
@@ -206,6 +210,7 @@ function RouteContent({ route }: { route: string }) {
   if (route === 'golf/simulator') return <SimulatorPage />
   if (route === 'cancellation-fees') return <CancellationFeesPage />
   if (route === 'cancellation-fees/new') return <NewCancellationFeePage />
+  if (route === PAYMENT_PAGE_LOGO_ROUTE) return <PaymentPageLogoPage />
   if (route.startsWith('cancellation-fees/')) {
     return <CancellationFeeDetailPage invoiceId={decodeRouteSegment(route.slice('cancellation-fees/'.length))} />
   }

@@ -115,6 +115,23 @@ fn field_proxy_paths_the_spa_calls_resolve_to_features() {
             other => panic!("{path} resolved to {other:?}"),
         }
     }
+    // The payment-page logo screen reads and saves the storefront profile and
+    // the cancellation-fee templates; both belong to the cancellation fee.
+    for (method, path) in [
+        (Method::GET, "/field-api/v1/field/storefront-profile"),
+        (Method::PUT, "/field-api/v1/field/storefront-profile"),
+        (Method::GET, "/field-api/v1/cancellation-fees/templates"),
+    ] {
+        match routes::classify_request(&method, path) {
+            RequestFeature::Required(feature) => {
+                assert_eq!(
+                    feature.key, "courseboard.cancellation_fee",
+                    "{method} {path}"
+                )
+            }
+            other => panic!("{method} {path} resolved to {other:?}"),
+        }
+    }
     // Every staff call is the staff feature, the roster's registration and
     // clock-in included: the caddie feature builds on it.
     for (method, path) in [

@@ -320,3 +320,8 @@ export function useAuth() {
   if (!value) throw new Error('useAuth must be used inside AuthProvider')
   return value
 }
+
+/** The tenant being worked in, or undefined outside an authenticated shell. */
+export function useCurrentTenant() {
+  return useContext(AuthContext)?.tenant
+}

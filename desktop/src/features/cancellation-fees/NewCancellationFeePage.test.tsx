@@ -176,6 +176,10 @@ function fillEmailSnapshot(email = 'wrong@example.com') {
   })
 }
 
+function isTemplateRead(call: unknown[]) {
+  return String(call[0]).startsWith('/v1/cancellation-fees/templates')
+}
+
 function bodyOf(call: unknown[]) {
   const init = call[1] as RequestInit
   return JSON.parse(String(init.body)) as Record<string, any>
@@ -321,7 +325,8 @@ describe('the recipient name without the customer ledger', () => {
     await new Promise(resolve => setTimeout(resolve, CUSTOMER_SEARCH_SETTLE_MS))
 
     expect(api.courseboard).not.toHaveBeenCalled()
-    expect(api.field).not.toHaveBeenCalled()
+    // Only the saved wordings are read; nothing is started from the URL.
+    expect(api.field.mock.calls.filter(call => !isTemplateRead(call))).toEqual([])
   })
 })
 
@@ -357,7 +362,10 @@ describe('the dedicated cancellation fee form', () => {
     expect(body).not.toHaveProperty('status')
     expect(body).not.toHaveProperty('clientId')
     expect(body).not.toHaveProperty('sources')
-    expect(body).not.toHaveProperty('smsMessage')
+    // The SMS goes out in the facility's wording: the first built-in template,
+    // read by Field as a template with its own short payment link.
+    expect(body.smsMessage).toBe('{company}\nキャンセル料 {amount}円を{dueDate}までにお支払いください。\n{url}')
+    expect(body.notificationTemplate).toEqual({ shortSmsLink: true })
     expect(api.field.mock.calls.some(call => String(call[0]).startsWith('/v1/invoices'))).toBe(false)
     expect(api.field.mock.calls.some(call => String(call[0]).endsWith('/fulfill'))).toBe(false)
   })
@@ -384,7 +392,7 @@ describe('the dedicated cancellation fee form', () => {
     expect(router.navigate).not.toHaveBeenCalled()
     expect(screen.queryByRole('button', { name: '一覧へ戻る' })).toBeNull()
     expect(api.field.mock.calls.filter(call => String(call[0]) === '/v1/cancellation-fees')).toHaveLength(1)
-    expect(api.field.mock.calls.every(call => call[1]?.method === 'POST')).toBe(true)
+    expect(api.field.mock.calls.filter(call => !isTemplateRead(call)).every(call => call[1]?.method === 'POST')).toBe(true)
   })
 
   it('resets a completed manage-only form for a second invoice without reusing the first key', async () => {
@@ -1786,7 +1794,7 @@ describe('the dedicated cancellation fee form', () => {
     await screen.findByText('この内容で送ります')
     fireEvent.click(screen.getByRole('button', { name: '請求を作って送る' }))
     await waitFor(() => expect(createAttempts).toBe(1))
-    const firstKey = bodyOf(api.field.mock.calls[0]!).idempotencyKey
+    const firstKey = bodyOf(api.field.mock.calls.find(call => call[0] === '/v1/cancellation-fees')!).idempotencyKey
     firstPage.unmount()
 
     const replayPage = renderPage()

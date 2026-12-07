@@ -177,6 +177,7 @@ fn outbound_authorization<'a>(
         || is_invoice_path(path)
         || is_field_client_context_path(path)
         || is_field_agent_path(path)
+        || path == STOREFRONT_PROFILE_PATH
     {
         return crate::course::interfaces::http::caller_bearer(inbound_headers).ok();
     }
@@ -228,7 +229,10 @@ fn is_allowed_path(path: &str) -> bool {
         || is_cancellation_fee_path(path)
         || is_invoice_path(path)
         || is_bridge_export_path(path)
+        || path == STOREFRONT_PROFILE_PATH
 }
+
+const STOREFRONT_PROFILE_PATH: &str = "/v1/field/storefront-profile";
 
 pub(crate) fn is_allowed_route(method: &Method, path: &str) -> bool {
     if matches!(path, "/v1/order/products" | "/v1/erp/reservation-products") {
@@ -288,6 +292,12 @@ pub(crate) fn is_allowed_route(method: &Method, path: &str) -> bool {
     }
     if is_field_client_context_path(path) {
         return method == Method::GET;
+    }
+    // The cancellation-fee payment page shows the facility logo Field keeps on
+    // the storefront profile; the logo screen reads it and saves it back.
+    // Field gates both with its own reservation actions.
+    if path == STOREFRONT_PROFILE_PATH {
+        return method == Method::GET || method == Method::PUT;
     }
     if is_cancellation_fee_path(path) {
         if path == "/v1/cancellation-fees" {
@@ -571,6 +581,26 @@ mod tests {
             &Method::POST,
             "/v1/cancellation-fees/inv_1/send"
         ));
+        assert!(is_allowed_route(
+            &Method::GET,
+            "/v1/cancellation-fees/templates"
+        ));
+        assert!(is_allowed_route(
+            &Method::GET,
+            "/v1/field/storefront-profile"
+        ));
+        assert!(is_allowed_route(
+            &Method::PUT,
+            "/v1/field/storefront-profile"
+        ));
+        assert!(!is_allowed_route(
+            &Method::DELETE,
+            "/v1/field/storefront-profile"
+        ));
+        assert!(!is_allowed_route(
+            &Method::GET,
+            "/v1/field/storefront-profile/logo"
+        ));
         assert!(!is_allowed_route(
             &Method::DELETE,
             "/v1/cancellation-fees/inv_1"
@@ -795,6 +825,10 @@ mod tests {
             "/v1/cancellation-fees/inv_1",
             "/v1/cancellation-fees/inv_1/fulfill",
             "/v1/cancellation-fees/inv_1/send",
+            "/v1/cancellation-fees/templates",
+            // Field checks the user's own storefront permission, never the
+            // service account's, before the logo screen reads or saves it.
+            "/v1/field/storefront-profile",
         ] {
             assert_eq!(
                 outbound_authorization(path, Some("Bearer service-account"), &headers),
