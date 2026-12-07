@@ -177,6 +177,7 @@ fn outbound_authorization<'a>(
         || is_invoice_path(path)
         || is_field_client_context_path(path)
         || is_field_agent_path(path)
+        || path == STOREFRONT_PROFILE_PATH
     {
         return crate::course::interfaces::http::caller_bearer(inbound_headers).ok();
     }
@@ -824,6 +825,10 @@ mod tests {
             "/v1/cancellation-fees/inv_1",
             "/v1/cancellation-fees/inv_1/fulfill",
             "/v1/cancellation-fees/inv_1/send",
+            "/v1/cancellation-fees/templates",
+            // Field checks the user's own storefront permission, never the
+            // service account's, before the logo screen reads or saves it.
+            "/v1/field/storefront-profile",
         ] {
             assert_eq!(
                 outbound_authorization(path, Some("Bearer service-account"), &headers),
