@@ -124,7 +124,10 @@ fn field_proxy_paths_the_spa_calls_resolve_to_features() {
     ] {
         match routes::classify_request(&method, path) {
             RequestFeature::Required(feature) => {
-                assert_eq!(feature.key, "courseboard.cancellation_fee", "{method} {path}")
+                assert_eq!(
+                    feature.key, "courseboard.cancellation_fee",
+                    "{method} {path}"
+                )
             }
             other => panic!("{method} {path} resolved to {other:?}"),
         }
