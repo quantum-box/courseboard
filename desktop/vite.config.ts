@@ -1,6 +1,28 @@
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import { fileURLToPath } from 'node:url'
+import { rmSync } from 'node:fs'
+import type { Plugin } from 'vite'
+
+/**
+ * The user-guide videos in `public/guides` are for the web: the public guide
+ * embeds them from https://courseboard.txcloud.app/guides/. A Tauri build
+ * packs `dist` into every installer, so it leaves them out.
+ */
+function webOnlyGuides(): Plugin {
+  let outDir = ''
+  return {
+    name: 'courseboard-web-only-guides',
+    apply: 'build',
+    configResolved(config) {
+      outDir = config.build.outDir
+    },
+    closeBundle() {
+      if (!process.env.TAURI_ENV_PLATFORM) return
+      rmSync(fileURLToPath(new URL(`./${outDir}/guides`, import.meta.url)), { recursive: true, force: true })
+    },
+  }
+}
 
 export default defineConfig(({ command, mode }) => {
   // Vite exposes .env files to application code automatically, but config-time
@@ -10,7 +32,7 @@ export default defineConfig(({ command, mode }) => {
   const apiProxyTarget = env.VITE_DEV_API_PROXY_TARGET ?? 'http://127.0.0.1:8080'
 
   return {
-    plugins: [react()],
+    plugins: [react(), webOnlyGuides()],
     // Relative assets work unchanged from Tauri's custom protocol and
     // iOS/Android WebViews — those load `index.html` off disk and route in the
     // hash, so nothing ever asks for a deeper path.
