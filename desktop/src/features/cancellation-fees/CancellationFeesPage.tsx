@@ -1832,6 +1832,15 @@ function NewCancellationFeeContent({
     customerName: (customer?.name ?? customerName).trim() || t('cancellationFees:new.delivery.previewCustomer'),
     reservation: reference.trim(),
   }
+  // The confirmation reads the frozen submission, not the form: after a reload
+  // recovers an unfinished create, the form is back at its defaults.
+  const pendingPreviewValues = (submission: PendingSubmission): PreviewValues => ({
+    ...previewValues,
+    amount: String(submission.amount + submission.taxAmount),
+    dueDate: submission.dueDate,
+    customerName: submission.recipientName,
+    reservation: submission.reservation ?? '',
+  })
   const previewStandIns = {
     invoiceNumber: t('cancellationFees:new.delivery.previewInvoiceNumber'),
     contact: facilityName || t('cancellationFees:new.delivery.previewContact'),
@@ -2207,7 +2216,7 @@ function NewCancellationFeeContent({
                 hint={t('cancellationFees:new.confirm.smsPreviewHint')}
                 text={renderTemplate(
                   { channel: 'sms', body: pending.smsMessage },
-                  { ...previewValues, amount: String(pending.amount + pending.taxAmount), dueDate: pending.dueDate, customerName: pending.recipientName, reservation: pending.reservation ?? '' },
+                  pendingPreviewValues(pending),
                   previewStandIns,
                 )}
                 sms
@@ -2216,10 +2225,10 @@ function NewCancellationFeeContent({
             {pending.sendEmail && pending.emailTemplate ? (
               <MessagePreview
                 label={t('cancellationFees:new.confirm.emailPreview')}
-                subject={renderSubject(pending.emailTemplate.subject, { ...previewValues, customerName: pending.recipientName })}
+                subject={renderSubject(pending.emailTemplate.subject, pendingPreviewValues(pending))}
                 text={renderTemplate(
                   { channel: 'email', body: pending.emailTemplate.body },
-                  { ...previewValues, amount: String(pending.amount + pending.taxAmount), dueDate: pending.dueDate, customerName: pending.recipientName, reservation: pending.reservation ?? '' },
+                  pendingPreviewValues(pending),
                   previewStandIns,
                 )}
               />
