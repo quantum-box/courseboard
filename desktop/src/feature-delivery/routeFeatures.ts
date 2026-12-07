@@ -85,6 +85,7 @@ export const ROUTE_FEATURES: Readonly<Record<string, FeatureKey>> = Object.freez
   'settings/data-exports': 'courseboard.data_exports',
   'cancellation-fees': 'courseboard.cancellation_fee',
   'cancellation-fees/new': 'courseboard.cancellation_fee',
+  'cancellation-fees/payment-page': 'courseboard.cancellation_fee',
   'cancellation-fees/:invoiceId': 'courseboard.cancellation_fee',
   'course-map': 'courseboard.course_map',
 })

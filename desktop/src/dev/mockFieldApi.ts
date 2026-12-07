@@ -48,6 +48,14 @@ function hit<T>(data: T): MockFieldResult<T> {
   return { kind: 'hit', data }
 }
 
+/** The facility profile the payment-page logo screen reads and saves. */
+let mockStorefrontProfile: {
+  displayName: string
+  logo: { filename: string; contentType: string; dataBase64: string; updatedAt: string } | null
+  updatedAt: string | null
+  [key: string]: unknown
+} = { displayName: 'デモゴルフ倶楽部', logo: null, updatedAt: null }
+
 function error(status: number, message: string): MockFieldResult<never> {
   return { kind: 'error', status, message }
 }
@@ -3431,6 +3439,16 @@ function resolveGet(path: string): Json | null | undefined {
     return settlementReport(url.searchParams.get('yearMonth') ?? TODAY.slice(0, 7))
   }
 
+  if (pathname === '/v1/field/storefront-profile') return hit({ ...mockStorefrontProfile })
+  if (pathname === '/v1/cancellation-fees/templates') {
+    const channel = url.searchParams.get('channel')
+    if (channel === 'sms') {
+      return items([{ id: 'tpl_sms_demo', name: '雨天中止のご案内', subject: '', body: '{company}です。\n雨天中止のキャンセル料 {amount}円のお支払いはこちら\n{url}', isDefault: false }])
+    }
+    if (channel === 'email') return items([])
+    return error(400, 'channel must be email or sms')
+  }
+
   if (pathname === '/v1/cancellation-fees') {
     const status = url.searchParams.get('status')
     const filtered = status
@@ -3486,8 +3504,21 @@ function resolveMutation(path: string, init?: RequestInit): MockFieldResult<Json
   const method = methodOf(init)
   const body = parseBody(init) as Record<string, unknown> | undefined
 
+  if (pathname === '/v1/field/storefront-profile' && method === 'PUT') {
+    const { logo, ...rest } = (body ?? {}) as Record<string, unknown>
+    mockStorefrontProfile = {
+      ...mockStorefrontProfile,
+      ...rest,
+      logo: (logo ?? null) as typeof mockStorefrontProfile.logo,
+      updatedAt: new Date().toISOString(),
+    }
+    return hit({ ...mockStorefrontProfile })
+  }
+
   if (pathname === '/v1/cancellation-fees' && method === 'POST') {
     const allowedKeys = new Set([
+      'smsMessage',
+      'notificationTemplate',
       'idempotencyKey',
       'billTo',
       'lineItems',

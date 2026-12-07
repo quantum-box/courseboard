@@ -7906,3 +7906,40 @@ button,
 }
 
 .dispatch-assigned-caddies { display: flex; flex-direction: column; gap: 2px; font-size: 12px; font-weight: 600; color: hsl(var(--nui-primary)); }
+
+.payment-logo-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 120px;
+  padding: 16px;
+  border: 1px dashed var(--nui-border);
+  border-radius: 8px;
+}
+
+.payment-logo-preview img {
+  max-width: 240px;
+  max-height: 96px;
+  object-fit: contain;
+}
+
+.message-preview {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid var(--nui-border);
+  border-radius: 8px;
+}
+
+.message-preview-subject {
+  margin: 0;
+  font-weight: 600;
+}
+
+.message-preview-body {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-all;
+  font-family: inherit;
+  font-size: 0.875rem;
+}

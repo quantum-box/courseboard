@@ -5,6 +5,9 @@ import type { cancellationFees as source } from '../ja/cancellationFees'
 export const cancellationFees: DeepPartial<typeof source> = {
   description: 'キャンセル料の請求書を作ってお客さまに送り、お金が入ったかどうかを確かめます。',
   create: '請求書を作る',
+  logo: {
+    description: 'お客さまがお金を払うページの右上に、施設のロゴを出します。どこからの請求か、すぐにわかるようにするためです。',
+  },
   status: {
     Sent: '送りました',
     SendFailed: '送れませんでした',
@@ -127,9 +130,9 @@ export const cancellationFees: DeepPartial<typeof source> = {
       smsToHint: '請求する相手の連絡先として残ります。ショートメールを送らないときも入れられます。',
       consent: 'ショートメールを送ってよいか確かめました',
       consentDetail: '受け取る人が、お店からのショートメールを受け取ることに同意しています。',
-      smsBody: 'ショートメールの文章',
-      smsBodyHint:
-        'ショートメールの文章は、請求書の内容から自動で作ります。自由な文章は入れられません。',
+      smsTemplate: 'ショートメールの文章',
+      smsTemplateHint: '文章は Field の「キャンセル料のテンプレート」で増やしたり直したりできます。ショートメールを送る権限がないアカウントでは、決まった文章で送られます。',
+      emailTemplate: 'メールの文章',
       smsParts: '{{characters}}文字です。{{parts}}通ぶんの料金でとどきます（70文字までが1通、こえると67文字ごとに1通）。',
     },
     total: '請求する金額',

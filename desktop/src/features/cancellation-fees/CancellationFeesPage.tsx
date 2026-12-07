@@ -4,6 +4,7 @@ import {
   ClipboardCopy,
   Download,
   ExternalLink,
+  ImageUp,
   Mail,
   MessageSquareText,
   Plus,
@@ -14,6 +15,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ApiError, downloadBlob, fieldTenant, fieldUserId, yen } from '../../api'
+import { useCurrentTenant } from '../../auth/AuthProvider'
 import { CapabilityGate } from '../../auth/CapabilityGate'
 import { capabilityActionAllowed, FIELD_ACTIONS } from '../../auth/capabilityRoutes'
 import { useEffectiveCapabilities } from '../../auth/EffectiveCapabilitiesProvider'
@@ -43,6 +45,16 @@ import { navigate } from '../../lib/router'
 import { DEFAULT_TIME_ZONE, normalizeIsoDate, today } from '../../lib/clock'
 import { Sheet } from '../../components/Sheet'
 import { CustomerPicker } from '../golf/customers/CustomerPicker'
+import {
+  initialTemplate,
+  listSavedTemplates,
+  mergeTemplates,
+  renderSubject,
+  renderTemplate,
+  type NotificationTemplate,
+  type PreviewValues,
+} from './notificationTemplates'
+import { smsCharacterCount, smsPartCount } from './smsMessage'
 import type { Customer } from '../golf/customers/models'
 import {
   createCancellationFee,
@@ -215,6 +227,38 @@ function isPendingSubmission(value: unknown): value is PendingSubmission {
     && Number.isFinite(candidate.amount)
     && typeof candidate.sendEmail === 'boolean'
     && typeof candidate.sendSms === 'boolean'
+    && (candidate.smsMessage === undefined || typeof candidate.smsMessage === 'string')
+    && (candidate.reservation === undefined || typeof candidate.reservation === 'string')
+    && (candidate.emailTemplate === undefined || isEmailTemplate(candidate.emailTemplate))
+}
+
+function isEmailTemplate(value: unknown): value is { subject: string; body: string } {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const template = value as Record<string, unknown>
+  return typeof template.subject === 'string' && typeof template.body === 'string'
+}
+
+/**
+ * The wording fields of the create request: the SMS body as a template, and
+ * the email wording with the booking it names. `shortSmsLink` is what makes
+ * Field read `smsMessage` as a template with its own short payment link,
+ * as Field's own screen sends it.
+ */
+export function wordingRequestFields(
+  submission: Pick<PendingSubmission, 'sendEmail' | 'sendSms' | 'smsMessage' | 'emailTemplate' | 'reservation'>,
+) {
+  const email = submission.sendEmail ? submission.emailTemplate : undefined
+  const reservation = submission.reservation?.trim()
+  const smsMessage = submission.sendSms ? submission.smsMessage?.trim() : undefined
+  if (!email && !smsMessage) return {}
+  return {
+    ...(smsMessage ? { smsMessage } : {}),
+    notificationTemplate: {
+      ...(email ? { email: { subject: email.subject, body: email.body } } : {}),
+      ...(email && reservation ? { reservation } : {}),
+      ...(smsMessage ? { shortSmsLink: true } : {}),
+    },
+  }
 }
 
 function isPersistedRecipientPatch(value: unknown): value is { email: string } {
@@ -702,6 +746,9 @@ function CancellationFeesContent() {
         {capabilities.cancellationFees.manage ? <Button type="button" variant="primary" onClick={() => navigate('cancellation-fees/new')}>
           <Plus /> {t('cancellationFees:create')}
         </Button> : null}
+        {capabilities.cancellationFees.manage ? <Button type="button" onClick={() => navigate('cancellation-fees/payment-page')}>
+          <ImageUp /> {t('cancellationFees:logo.link')}
+        </Button> : null}
       </div>
 
       <MetricGrid>
@@ -810,6 +857,12 @@ type PendingSubmission = {
   amount: number
   sendEmail: boolean
   sendSms: boolean
+  /** The SMS template body Field fills in and sends. Only with `sendSms`. */
+  smsMessage?: string
+  /** The email template's wording. Absent sends Field's standard email. */
+  emailTemplate?: { subject: string; body: string }
+  /** What `{reservation}` reads in the email: the booking this fee is for. */
+  reservation?: string
 }
 
 export function NewCancellationFeePage() {
@@ -881,6 +934,33 @@ function NewCancellationFeeContent({
   const due = new Date(Date.UTC(year!, month! - 1, day! + 7)).toISOString().slice(0, 10)
   const [sendEmail, setSendEmail] = useState(true)
   const [sendSms, setSendSms] = useState(false)
+  const [reference, setReference] = useState('')
+  const [smsTemplateId, setSmsTemplateId] = useState<string | null>(null)
+  const [emailTemplateId, setEmailTemplateId] = useState<string | null>(null)
+  const facilityName = useCurrentTenant()?.name ?? ''
+  const savedTemplates = useResource(
+    async () => {
+      const [sms, email] = await Promise.all([listSavedTemplates('sms'), listSavedTemplates('email')])
+      return { sms, email }
+    },
+    [],
+    { enabled: canManage, cacheKey: 'cancellation-fee-templates' },
+  )
+  const smsTemplates = useMemo(
+    () => mergeTemplates('sms', savedTemplates.data?.sms ?? []),
+    [savedTemplates.data],
+  )
+  const emailTemplates = useMemo(
+    () => mergeTemplates('email', savedTemplates.data?.email ?? []),
+    [savedTemplates.data],
+  )
+  const smsTemplate: NotificationTemplate | null = smsTemplates.find(item => item.id === smsTemplateId)
+    ?? initialTemplate(smsTemplates)
+  // Email starts on Field's standard wording unless the facility saved a
+  // default, so nothing changes for a club that never set one up.
+  const emailTemplate: NotificationTemplate | null = emailTemplateId === null
+    ? emailTemplates.find(item => item.isDefault) ?? null
+    : emailTemplates.find(item => item.id === emailTemplateId) ?? null
   const [customer, setCustomer] = useState<Customer | null>(null)
   const [customerName, setCustomerName] = useState('')
   const [amount, setAmount] = useState(5000)
@@ -1059,6 +1139,11 @@ function NewCancellationFeeContent({
       amount,
       sendEmail,
       sendSms,
+      ...(sendSms && smsTemplate ? { smsMessage: smsTemplate.body } : {}),
+      ...(sendEmail && emailTemplate
+        ? { emailTemplate: { subject: emailTemplate.subject, body: emailTemplate.body } }
+        : {}),
+      ...(reference ? { reservation: reference } : {}),
     })
   }
 
@@ -1141,6 +1226,7 @@ function NewCancellationFeeContent({
         paymentLinkProvider: 'stripe',
         sendEmail: frozenSubmission.sendEmail,
         sendSms: frozenSubmission.sendSms,
+        ...wordingRequestFields(frozenSubmission),
       })
       if (!isCurrentCreateScope(recovery.scope, currentScopeGeneration)) {
         throw new CreateScopeChangedError()
@@ -1738,6 +1824,18 @@ function NewCancellationFeeContent({
     onCreateAnother(currentCompletedInvoice, storageScope)
   }
 
+
+  const previewValues: PreviewValues = {
+    company: facilityName,
+    amount: String(amount + taxAmount),
+    dueDate,
+    customerName: (customer?.name ?? customerName).trim() || t('cancellationFees:new.delivery.previewCustomer'),
+    reservation: reference.trim(),
+  }
+  const previewStandIns = {
+    invoiceNumber: t('cancellationFees:new.delivery.previewInvoiceNumber'),
+    contact: facilityName || t('cancellationFees:new.delivery.previewContact'),
+  }
   return (
     <div className="page-stack page-narrow">
       <PageHeader
@@ -1869,6 +1967,7 @@ function NewCancellationFeeContent({
               <Input
                 name="reference"
                 placeholder="RSV-1001 / ORD-1001"
+                onChange={event => setReference(event.target.value)}
               />
             </Field>
             <Field label={t('cancellationFees:new.detail.amount')} required>
@@ -2007,8 +2106,58 @@ function NewCancellationFeeContent({
                   <small>{t('cancellationFees:new.delivery.consentDetail')}</small>
                 </span>
               </label>
-              <p className="field-hint">{t('cancellationFees:new.delivery.smsBodyHint')}</p>
             </>
+          ) : null}
+          {sendSms || sendEmail ? (
+            <div className="page-stack">
+              {sendSms && smsTemplate ? (
+                <Field
+                  label={t('cancellationFees:new.delivery.smsTemplate')}
+                  hint={t('cancellationFees:new.delivery.smsTemplateHint')}
+                >
+                  <NativeSelect
+                    name="smsTemplate"
+                    value={smsTemplate.id}
+                    onChange={event => setSmsTemplateId(event.target.value)}
+                  >
+                    {smsTemplates.map(template => (
+                      <option key={template.id} value={template.id}>{template.name}</option>
+                    ))}
+                  </NativeSelect>
+                </Field>
+              ) : null}
+              {sendSms && smsTemplate ? (
+                <MessagePreview
+                  label={t('cancellationFees:new.delivery.smsPreview')}
+                  text={renderTemplate(smsTemplate, previewValues, previewStandIns)}
+                  sms
+                />
+              ) : null}
+              {sendEmail ? (
+                <Field label={t('cancellationFees:new.delivery.emailTemplate')}>
+                  <NativeSelect
+                    name="emailTemplate"
+                    value={emailTemplate?.id ?? ''}
+                    onChange={event => setEmailTemplateId(event.target.value)}
+                  >
+                    <option value="">{t('cancellationFees:new.delivery.emailTemplateStandard')}</option>
+                    {emailTemplates.map(template => (
+                      <option key={template.id} value={template.id}>{template.name}</option>
+                    ))}
+                  </NativeSelect>
+                </Field>
+              ) : null}
+              {sendEmail && emailTemplate ? (
+                <MessagePreview
+                  label={t('cancellationFees:new.delivery.emailPreview')}
+                  subject={renderSubject(emailTemplate.subject, previewValues)}
+                  text={renderTemplate(emailTemplate, previewValues, previewStandIns)}
+                />
+              ) : null}
+              {savedTemplates.error ? (
+                <p className="field-hint">{t('cancellationFees:new.delivery.templatesUnavailable')}</p>
+              ) : null}
+            </div>
           ) : null}
         </Panel>
 
@@ -2052,6 +2201,29 @@ function NewCancellationFeeContent({
                 <dd>{pending.dueDate}</dd>
               </div>
             </dl>
+            {pending.sendSms && pending.smsMessage ? (
+              <MessagePreview
+                label={t('cancellationFees:new.confirm.smsPreview')}
+                hint={t('cancellationFees:new.confirm.smsPreviewHint')}
+                text={renderTemplate(
+                  { channel: 'sms', body: pending.smsMessage },
+                  { ...previewValues, amount: String(pending.amount + pending.taxAmount), dueDate: pending.dueDate, customerName: pending.recipientName, reservation: pending.reservation ?? '' },
+                  previewStandIns,
+                )}
+                sms
+              />
+            ) : null}
+            {pending.sendEmail && pending.emailTemplate ? (
+              <MessagePreview
+                label={t('cancellationFees:new.confirm.emailPreview')}
+                subject={renderSubject(pending.emailTemplate.subject, { ...previewValues, customerName: pending.recipientName })}
+                text={renderTemplate(
+                  { channel: 'email', body: pending.emailTemplate.body },
+                  { ...previewValues, amount: String(pending.amount + pending.taxAmount), dueDate: pending.dueDate, customerName: pending.recipientName, reservation: pending.reservation ?? '' },
+                  previewStandIns,
+                )}
+              />
+            ) : null}
             <div className="toolbar-row">
               <Button type="button" disabled={submitting} onClick={() => setPending(null)}>
                 {t('cancellationFees:new.confirm.back')}
@@ -2071,6 +2243,39 @@ function NewCancellationFeeContent({
           </div>
         ) : null}
       </Sheet>
+    </div>
+  )
+}
+
+/** What the payer will read, with the SMS length Field bills for. */
+function MessagePreview({
+  label,
+  hint,
+  subject,
+  text,
+  sms = false,
+}: {
+  label: string
+  hint?: string
+  subject?: string
+  text: string
+  sms?: boolean
+}) {
+  const { t } = useTranslation(['cancellationFees'])
+  return (
+    <div className="message-preview">
+      <strong>{label}</strong>
+      {subject ? <p className="message-preview-subject">{subject}</p> : null}
+      <pre className="message-preview-body">{text}</pre>
+      {sms ? (
+        <span className="field-hint">
+          {t('cancellationFees:new.delivery.smsParts', {
+            characters: String(smsCharacterCount(text)),
+            parts: String(smsPartCount(text)),
+          })}
+        </span>
+      ) : null}
+      {hint ? <span className="field-hint">{hint}</span> : null}
     </div>
   )
 }
