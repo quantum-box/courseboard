@@ -1,0 +1,30 @@
+{
+  "kind": "WorkspaceDefinition",
+  "version": 1,
+  "name": "course-board",
+  "repositories": [
+    {
+      "repository": "courseboard",
+      "ref": "main",
+      "path": "courseboard",
+      "history": "full",
+      "access": "edit"
+    }
+  ],
+  "requirements": {
+    "writableWorkspace": true,
+    "tools": [
+      "git",
+      "rust-toolchain.toml",
+      "mise.toml"
+    ]
+  },
+  "includes": [
+    {
+      "repository": "tachyonfield",
+      "name": "tachyon-field",
+      "sha256": "26273ade028b9d846a4a17deec6e0e7d3c6f5054b0e687fb79f8b57770170e84",
+      "access": "read"
+    }
+  ]
+}
