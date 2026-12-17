@@ -147,6 +147,12 @@ spec:
         from: support@courseboard.txfield.com
         fromName: courseboard
       envVars:
+        # 自動メールの送信キー（courseboard-api のサービスアカウント、送信の権限だけ）
+        - name: TACHYON_EMAIL_API_KEY
+          type: credential
+          target: production
+          valueFrom:
+            secret: courseboard-api/TACHYON_EMAIL_API_KEY
         - name: DATABASE_URL
           type: credential
           valueFrom:
