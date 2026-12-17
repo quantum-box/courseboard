@@ -140,7 +140,19 @@ spec:
         binary: lambda-courseboard
         release: true
         arch: arm64
+      # 自動メールの差出人。ドメインは Tachyon の運用者が登録してから宣言する。
+      # 施設名は送信時の from_name、施設のアドレスは reply_to で渡す。
+      email:
+        provider: cloudflare
+        from: support@courseboard.txfield.com
+        fromName: courseboard
       envVars:
+        # 自動メールの送信キー（courseboard-api のサービスアカウント、送信の権限だけ）
+        - name: TACHYON_EMAIL_API_KEY
+          type: credential
+          target: production
+          valueFrom:
+            secret: courseboard-api/TACHYON_EMAIL_API_KEY
         - name: DATABASE_URL
           type: credential
           valueFrom:
